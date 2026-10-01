@@ -32,6 +32,7 @@ import ru.beeline.fdmgateway.dto.UserInfoDTO;
 import ru.beeline.fdmgateway.exception.InvalidTokenException;
 import ru.beeline.fdmgateway.exception.TokenExpiredException;
 import ru.beeline.fdmgateway.service.AuthorizeService;
+import ru.beeline.fdmgateway.service.RequestLogService;
 import ru.beeline.fdmgateway.utils.AuthUtils;
 import ru.beeline.fdmgateway.utils.jwt.JwtUserData;
 import ru.beeline.fdmgateway.utils.jwt.JwtUtils;
@@ -61,16 +62,19 @@ public class ValidateTokenFilter implements WebFilter {
     private final AuthorizeService authorizeService;
     private final ProductClient productClient;
     private final AuthUtils authUtils;
+    private final RequestLogService requestLogService;
     private final Boolean demoAuth;
     private final String mcpTokens;
 
     public ValidateTokenFilter(AuthorizeService authorizeService,
                                ProductClient productClient, AuthUtils authUtils,
+                               RequestLogService requestLogService,
                                @Value("${app.demo-auth}") Boolean demoAuth,
                                @Value("${app.mcp-token:}") String mcpTokens) {
         this.authorizeService = authorizeService;
         this.productClient = productClient;
         this.authUtils = authUtils;
+        this.requestLogService = requestLogService;
         this.demoAuth = demoAuth;
         this.mcpTokens = mcpTokens;
     }
@@ -158,7 +162,10 @@ public class ValidateTokenFilter implements WebFilter {
         tokenData.setEmployeeNumber("mcp");
         tokenData.setWinAccountName("mcp");
         tokenData.setSub("mcp");
-        return injectUserAndContinue(exchange, tokenData, chain, exchange.getRequest().getId(), true, null);
+        return readAndCacheBody(exchange).flatMap(pair -> {
+            requestLogService.logMcp(pair.getKey().getRequest(), pair.getValue());
+            return injectUserAndContinue(pair.getKey(), tokenData, chain, exchange.getRequest().getId(), true, null);
+        });
     }
 
     private boolean isMcpAuthorizedFromAuthorization(String authorization) {
@@ -239,7 +246,9 @@ public class ValidateTokenFilter implements WebFilter {
                     if (!"ALLOW".equals(authResponse.getDecision())) {
                         return writeErrorResponse(finalExchange, HttpStatus.FORBIDDEN, "Нет прав доступа");
                     }
-                    return continueWithUserInfo(finalExchange, authorizeService.toUserInfo(authResponse), chain, requestId);
+                    UserInfoDTO userInfo = authorizeService.toUserInfo(authResponse);
+                    requestLogService.logUser(finalExchange.getRequest(), userInfo.getId(), bodyJson);
+                    return continueWithUserInfo(finalExchange, userInfo, chain, requestId);
                 });
     }
 
@@ -297,8 +306,8 @@ public class ValidateTokenFilter implements WebFilter {
                     .then(Mono.empty());
         }
         ApiSecretDto apiSecretDto;
+        boolean serviceAuth = Boolean.parseBoolean(exchange.getRequest().getHeaders().getFirst("Service-Auth"));
         try {
-            Boolean serviceAuth = Boolean.valueOf(exchange.getRequest().getHeaders().getFirst("Service-Auth"));
             apiSecretDto = serviceAuth ? productClient.getServiceKey(apiKey) : productClient.getProductKey(apiKey);
         } catch (Exception e) {
             return writeErrorResponse(exchange, HttpStatus.UNAUTHORIZED, "Not authorized. Error fetching API secret")
@@ -345,8 +354,24 @@ public class ValidateTokenFilter implements WebFilter {
                         }
                     };
                     ServerWebExchange mutatedExchange = exchange.mutate().request(mutatedRequest).build();
-                    return Mono.just(mutatedExchange);
+                    return logHmacRequest(mutatedExchange.getRequest(), serviceAuth, apiSecretDto.getId(), requestBody)
+                            .thenReturn(mutatedExchange);
                 });
+    }
+
+    private Mono<Void> logHmacRequest(ServerHttpRequest request, boolean serviceAuth, Integer id, String body) {
+        if (serviceAuth) {
+            requestLogService.logService(request, id, body);
+            return Mono.empty();
+        }
+        return Mono.fromCallable(() -> Optional.ofNullable(productClient.getProductAlias(id)))
+                .subscribeOn(Schedulers.boundedElastic())
+                .onErrorResume(e -> {
+                    log.warn("{} не удалось получить alias продукта id={}: {}", request.getId(), id, e.getMessage());
+                    return Mono.just(Optional.empty());
+                })
+                .doOnNext(alias -> requestLogService.logProduct(request, alias.orElse(null), body))
+                .then();
     }
 
     private void validate(String bearerToken, String requestId) throws InvalidTokenException, TokenExpiredException {

@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
+import ru.beeline.fdmgateway.client.ProductClient;
 import ru.beeline.fdmgateway.service.AuthorizeService;
 import ru.beeline.fdmgateway.utils.eauth.EAuthHelper;
 import ru.beeline.fdmgateway.utils.eauth.EAuthKey;
@@ -22,6 +23,9 @@ public class ApplicationController {
 
     @Autowired
     AuthorizeService authorizeService;
+
+    @Autowired
+    ProductClient productClient;
 
     @Value("${app.version}")
     private String appVersion;
@@ -42,7 +46,10 @@ public class ApplicationController {
 
     @DeleteMapping("/cache")
     public Mono<ResponseEntity<Void>> clearCache() {
-        return Mono.fromRunnable(() -> authorizeService.invalidateAll())
+        return Mono.fromRunnable(() -> {
+                    authorizeService.invalidateAll();
+                    productClient.invalidateProductAliases();
+                })
                 .subscribeOn(Schedulers.boundedElastic())
                 .then(Mono.just(ResponseEntity.ok().build()));
     }
