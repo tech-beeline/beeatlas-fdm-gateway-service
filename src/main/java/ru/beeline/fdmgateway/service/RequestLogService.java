@@ -7,8 +7,6 @@ package ru.beeline.fdmgateway.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.http.server.reactive.ServerHttpRequest;
@@ -31,7 +29,6 @@ public class RequestLogService {
     public static final String TYPE_SERVICE = "Service";
     public static final String TYPE_MCP = "MCP";
 
-    private static final Logger REQUEST_LOG = LoggerFactory.getLogger("ru.beeline.fdmgateway.requests");
     private static final Pattern SENSITIVE_PARAMETER =
             Pattern.compile("(?i).*(token|secret|password|passwd|api[-_]?key|authorization|signature).*");
     private static final String MASK = "***";
@@ -70,7 +67,7 @@ public class RequestLogService {
 
     private void write(String type, String id, ServerHttpRequest request, String body) {
         try {
-            REQUEST_LOG.info(toJson(type, id, request, body));
+            log.info(toJson(type, id, request, body));
         } catch (Exception e) {
             log.warn("{} не удалось записать лог обращения, путь={}: {}",
                     request.getId(), request.getPath(), e.getMessage());

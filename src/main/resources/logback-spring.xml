@@ -5,17 +5,6 @@
 
     <turboFilter class="ru.beeline.fdmgateway.filter.ActuatorLogFilter"/>
 
-    <appender name="REQUEST_LOG" class="ch.qos.logback.core.ConsoleAppender">
-        <encoder>
-            <pattern>%msg%n</pattern>
-            <charset>UTF-8</charset>
-        </encoder>
-    </appender>
-
-    <logger name="ru.beeline.fdmgateway.requests" level="INFO" additivity="false">
-        <appender-ref ref="REQUEST_LOG"/>
-    </logger>
-
     <root level="WARN">
         <appender-ref ref="CONSOLE"/>
     </root>
