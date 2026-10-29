@@ -4,9 +4,9 @@
 
 package ru.beeline.fdmgateway.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.http.server.reactive.ServerHttpRequest;
@@ -16,9 +16,12 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+
+import static net.logstash.logback.marker.Markers.appendEntries;
 
 @Slf4j
 @Service
@@ -29,11 +32,13 @@ public class RequestLogService {
     public static final String TYPE_SERVICE = "Service";
     public static final String TYPE_MCP = "MCP";
 
+    // Пишется в stdout JSON-строкой (LogstashEncoder, см. logback-spring.xml), поля записи — на верхнем уровне
+    private static final Logger REQUEST_LOG = LoggerFactory.getLogger("ru.beeline.fdmgateway.requests");
+    private static final List<String> LOGGED_HEADERS = List.of("X-Agent");
     private static final Pattern SENSITIVE_PARAMETER =
             Pattern.compile("(?i).*(token|secret|password|passwd|api[-_]?key|authorization|signature).*");
     private static final String MASK = "***";
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
     private final int bodyMaxLength;
 
     public RequestLogService(@Value("${app.request-log.body-max-length:10000}") int bodyMaxLength) {
@@ -56,18 +61,20 @@ public class RequestLogService {
         write(TYPE_MCP, null, request, body);
     }
 
-    String toJson(String type, String id, ServerHttpRequest request, String body) throws JsonProcessingException {
+    Map<String, Object> recordOf(String type, String id, ServerHttpRequest request, String body) {
         Map<String, Object> record = new LinkedHashMap<>();
         record.put("type", type);
         record.put("id", id);
         record.put("method", methodOf(request));
+        record.put("headers", headersOf(request));
         record.put("body", bodyOf(request, body));
-        return objectMapper.writeValueAsString(record);
+        return record;
     }
 
     private void write(String type, String id, ServerHttpRequest request, String body) {
         try {
-            log.info(toJson(type, id, request, body));
+            Map<String, Object> record = recordOf(type, id, request, body);
+            REQUEST_LOG.info(appendEntries(record), "{} {}", type, record.get("method"));
         } catch (Exception e) {
             log.warn("{} не удалось записать лог обращения, путь={}: {}",
                     request.getId(), request.getPath(), e.getMessage());
@@ -77,6 +84,12 @@ public class RequestLogService {
     private String methodOf(ServerHttpRequest request) {
         String query = queryOf(request.getURI().getRawQuery());
         return request.getMethodValue() + " " + request.getURI().getPath() + (query == null ? "" : "?" + query);
+    }
+
+    private Map<String, String> headersOf(ServerHttpRequest request) {
+        Map<String, String> headers = new LinkedHashMap<>();
+        LOGGED_HEADERS.forEach(name -> headers.put(name, request.getHeaders().getFirst(name)));
+        return headers;
     }
 
     private String queryOf(String rawQuery) {

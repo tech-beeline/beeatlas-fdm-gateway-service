@@ -5,6 +5,14 @@
 
     <turboFilter class="ru.beeline.fdmgateway.filter.ActuatorLogFilter"/>
 
+    <appender name="REQUEST_LOG" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder class="net.logstash.logback.encoder.LogstashEncoder"/>
+    </appender>
+
+    <logger name="ru.beeline.fdmgateway.requests" level="INFO" additivity="false">
+        <appender-ref ref="REQUEST_LOG"/>
+    </logger>
+
     <root level="WARN">
         <appender-ref ref="CONSOLE"/>
     </root>
