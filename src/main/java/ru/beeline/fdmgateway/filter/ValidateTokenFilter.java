@@ -370,7 +370,7 @@ public class ValidateTokenFilter implements WebFilter {
                     log.warn("{} не удалось получить alias продукта id={}: {}", request.getId(), id, e.getMessage());
                     return Mono.just(Optional.empty());
                 })
-                .doOnNext(alias -> requestLogService.logProduct(request, alias.orElse(null), body))
+                .doOnNext(alias -> requestLogService.logProduct(request, id, alias.orElse(null), body))
                 .then();
     }
 
