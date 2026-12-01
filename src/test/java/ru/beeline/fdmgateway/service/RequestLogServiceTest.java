@@ -32,24 +32,67 @@ class RequestLogServiceTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .build();
 
-        JsonNode record = read(service.recordOf(RequestLogService.TYPE_USER, "42", request, "{\"name\":\"x\"}"));
+        JsonNode record = read(service.recordOf(RequestLogService.TYPE_USER, 42, null, request, "{\"name\":\"x\"}"));
 
         assertThat(record.get("type").asText()).isEqualTo("User");
-        assertThat(record.get("id").asText()).isEqualTo("42");
+        assertThat(record.get("id").isInt()).isTrue();
+        assertThat(record.get("id").asInt()).isEqualTo(42);
+        assertThat(record.has("alias")).isFalse();
         assertThat(record.get("method").asText())
                 .isEqualTo("POST /api/v1/products/BC-000123/patterns?branch=main&limit=10");
         assertThat(record.get("body").asText()).isEqualTo("{\"name\":\"x\"}");
     }
 
     @Test
-    void recordHasOnlyTypeIdMethodHeadersAndBodyInThisOrder() throws Exception {
+    void productRecordHasNumericIdAndAliasInThisOrder() throws Exception {
         MockServerHttpRequest request = MockServerHttpRequest.get("/api/v1/user/product").build();
 
         String json = objectMapper.writeValueAsString(
-                service.recordOf(RequestLogService.TYPE_PRODUCT, "BC-000123", request, null));
+                service.recordOf(RequestLogService.TYPE_PRODUCT, 7, "BC-000123", request, null));
 
-        assertThat(json).isEqualTo("{\"type\":\"Product\",\"id\":\"BC-000123\",\"method\":\"GET /api/v1/user/product\","
-                + "\"headers\":{\"X-Agent\":null},\"body\":null}");
+        assertThat(json).isEqualTo("{\"type\":\"Product\",\"id\":7,\"alias\":\"BC-000123\","
+                + "\"method\":\"GET /api/v1/user/product\",\"headers\":{\"X-Agent\":null},\"body\":null}");
+    }
+
+    @Test
+    void productWithoutAliasKeepsNumericIdAndHasNoAlias() throws Exception {
+        MockServerHttpRequest request = MockServerHttpRequest.get("/api/v1/user/product").build();
+
+        JsonNode record = read(service.recordOf(RequestLogService.TYPE_PRODUCT, 7, null, request, null));
+
+        assertThat(record.get("id").asInt()).isEqualTo(7);
+        assertThat(record.has("alias")).isFalse();
+    }
+
+    @Test
+    void productRequestLogLineHasNumericIdAliasAndXAgent() throws Exception {
+        LoggerContext context = (LoggerContext) LoggerFactory.getILoggerFactory();
+        Logger requestLogger = context.getLogger("ru.beeline.fdmgateway.requests");
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        requestLogger.addAppender(appender);
+        LogstashEncoder encoder = new LogstashEncoder();
+        encoder.setContext(context);
+        encoder.start();
+        try {
+            MockServerHttpRequest request = MockServerHttpRequest
+                    .post("/ff/api/v1/run-all-workspace?app=SCAD&branch=main")
+                    .header("X-Agent", "varp-desktop-2.1.5")
+                    .build();
+
+            service.logProduct(request, 7, "SCAD", null);
+
+            JsonNode line = objectMapper.readTree(encoder.encode(appender.list.get(0)));
+            assertThat(line.get("type").asText()).isEqualTo("Product");
+            assertThat(line.get("id").isInt()).isTrue();
+            assertThat(line.get("id").asInt()).isEqualTo(7);
+            assertThat(line.get("alias").asText()).isEqualTo("SCAD");
+            assertThat(line.get("headers").get("X-Agent").asText()).isEqualTo("varp-desktop-2.1.5");
+            assertThat(line.get("message").asText()).isEqualTo("Product POST /ff/api/v1/run-all-workspace?app=SCAD&branch=main");
+        } finally {
+            requestLogger.detachAppender(appender);
+            encoder.stop();
+        }
     }
 
     @Test
@@ -59,7 +102,7 @@ class RequestLogServiceTest {
                 .header("Authorization", "Bearer secret")
                 .build();
 
-        JsonNode record = read(service.recordOf(RequestLogService.TYPE_USER, "1", request, null));
+        JsonNode record = read(service.recordOf(RequestLogService.TYPE_USER, 1, null, request, null));
 
         assertThat(record.get("headers").get("X-Agent").asText()).isEqualTo("claude-code/2.1");
         assertThat(record.get("headers").size()).isEqualTo(1);
@@ -84,7 +127,7 @@ class RequestLogServiceTest {
 
             JsonNode line = objectMapper.readTree(encoder.encode(appender.list.get(0)));
             assertThat(line.get("type").asText()).isEqualTo("User");
-            assertThat(line.get("id").asText()).isEqualTo("42");
+            assertThat(line.get("id").asInt()).isEqualTo(42);
             assertThat(line.get("method").asText()).isEqualTo("GET /api/v1/user/product");
             assertThat(line.get("headers").get("X-Agent").asText()).isEqualTo("dashboard");
             assertThat(line.get("message").asText()).isEqualTo("User GET /api/v1/user/product");
@@ -99,7 +142,7 @@ class RequestLogServiceTest {
     void mcpRequestHasNullId() throws Exception {
         MockServerHttpRequest request = MockServerHttpRequest.get("/api/v1/product/BC-1/info").build();
 
-        JsonNode record = read(service.recordOf(RequestLogService.TYPE_MCP, null, request, null));
+        JsonNode record = read(service.recordOf(RequestLogService.TYPE_MCP, null, null, request, null));
 
         assertThat(record.get("type").asText()).isEqualTo("MCP");
         assertThat(record.get("id").isNull()).isTrue();
@@ -111,7 +154,7 @@ class RequestLogServiceTest {
                 .get("/api/v1/data?token=abc&apiKey=key1&api_secret=s&password=p&name=n")
                 .build();
 
-        JsonNode record = read(service.recordOf(RequestLogService.TYPE_USER, "1", request, null));
+        JsonNode record = read(service.recordOf(RequestLogService.TYPE_USER, 1, null, request, null));
 
         assertThat(record.get("method").asText())
                 .isEqualTo("GET /api/v1/data?token=***&apiKey=***&api_secret=***&password=***&name=n");
@@ -123,7 +166,7 @@ class RequestLogServiceTest {
                 .get("/api/v1/search/{uid}?text={text}", "РБС", "оплата картой")
                 .build();
 
-        JsonNode record = read(service.recordOf(RequestLogService.TYPE_USER, "1", request, null));
+        JsonNode record = read(service.recordOf(RequestLogService.TYPE_USER, 1, null, request, null));
 
         assertThat(record.get("method").asText()).isEqualTo("GET /api/v1/search/РБС?text=оплата картой");
     }
@@ -132,7 +175,7 @@ class RequestLogServiceTest {
     void emptyBodyIsWrittenAsNull() throws Exception {
         MockServerHttpRequest request = MockServerHttpRequest.post("/api/v1/x").build();
 
-        JsonNode record = read(service.recordOf(RequestLogService.TYPE_USER, "1", request, ""));
+        JsonNode record = read(service.recordOf(RequestLogService.TYPE_USER, 1, null, request, ""));
 
         assertThat(record.get("body").isNull()).isTrue();
     }
@@ -143,7 +186,7 @@ class RequestLogServiceTest {
                 .contentType(MediaType.TEXT_PLAIN)
                 .build();
 
-        JsonNode record = read(service.recordOf(RequestLogService.TYPE_USER, "1", request,
+        JsonNode record = read(service.recordOf(RequestLogService.TYPE_USER, 1, null, request,
                 "0123456789012345678901234567890123456789"));
 
         assertThat(record.get("body").asText())
@@ -156,7 +199,7 @@ class RequestLogServiceTest {
                 .contentType(MediaType.MULTIPART_FORM_DATA)
                 .build();
 
-        JsonNode record = read(service.recordOf(RequestLogService.TYPE_USER, "1", request, "--boundary\r\nfile"));
+        JsonNode record = read(service.recordOf(RequestLogService.TYPE_USER, 1, null, request, "--boundary\r\nfile"));
 
         assertThat(record.get("body").asText()).isEqualTo("<multipart/form-data, 16 байт>");
     }

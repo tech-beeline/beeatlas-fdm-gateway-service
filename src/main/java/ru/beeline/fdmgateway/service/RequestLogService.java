@@ -46,34 +46,37 @@ public class RequestLogService {
     }
 
     public void logUser(ServerHttpRequest request, Integer userId, String body) {
-        write(TYPE_USER, userId == null ? null : userId.toString(), request, body);
+        write(TYPE_USER, userId, null, request, body);
     }
 
-    public void logProduct(ServerHttpRequest request, String alias, String body) {
-        write(TYPE_PRODUCT, alias, request, body);
+    public void logProduct(ServerHttpRequest request, Integer productId, String alias, String body) {
+        write(TYPE_PRODUCT, productId, alias, request, body);
     }
 
     public void logService(ServerHttpRequest request, Integer serviceId, String body) {
-        write(TYPE_SERVICE, serviceId == null ? null : serviceId.toString(), request, body);
+        write(TYPE_SERVICE, serviceId, null, request, body);
     }
 
     public void logMcp(ServerHttpRequest request, String body) {
-        write(TYPE_MCP, null, request, body);
+        write(TYPE_MCP, null, null, request, body);
     }
 
-    Map<String, Object> recordOf(String type, String id, ServerHttpRequest request, String body) {
+    Map<String, Object> recordOf(String type, Integer id, String alias, ServerHttpRequest request, String body) {
         Map<String, Object> record = new LinkedHashMap<>();
         record.put("type", type);
         record.put("id", id);
+        if (alias != null) {
+            record.put("alias", alias);
+        }
         record.put("method", methodOf(request));
         record.put("headers", headersOf(request));
         record.put("body", bodyOf(request, body));
         return record;
     }
 
-    private void write(String type, String id, ServerHttpRequest request, String body) {
+    private void write(String type, Integer id, String alias, ServerHttpRequest request, String body) {
         try {
-            Map<String, Object> record = recordOf(type, id, request, body);
+            Map<String, Object> record = recordOf(type, id, alias, request, body);
             REQUEST_LOG.info(appendEntries(record), "{} {}", type, record.get("method"));
         } catch (Exception e) {
             log.warn("{} не удалось записать лог обращения, путь={}: {}",
