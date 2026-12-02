@@ -50,6 +50,9 @@ queue:
   user-drop-cache:
     name: user_drop_cache
 springdoc:
+  api-docs:
+    version: openapi_3_0
+  override-with-generic-response: false
   swagger-ui:
     doc-expansion: none
     urls:
@@ -90,10 +93,11 @@ springdoc:
       - name: solution-checker
         url: ${path.solutionchecker}/openapi.json
 server:
-  max-http-header-size: 16KB
+  max-http-request-header-size: 16KB
 spring:
-  codec:
-    max-in-memory-size: 16MB
+  http:
+    codecs:
+      max-in-memory-size: 16MB
   servlet:
     multipart:
       enabled: true
@@ -537,9 +541,6 @@ management:
     prometheus:
       enabled: true
   metrics:
-    web:
-      server:
-        auto-time-requests: true
     distribution:
       percentiles-histogram:
         http:
