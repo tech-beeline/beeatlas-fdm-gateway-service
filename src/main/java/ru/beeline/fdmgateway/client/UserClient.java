@@ -38,7 +38,8 @@ public class UserClient {
                             HttpMethod.POST, entity, AuthorizeResponseDTO.class)
                     .getBody();
         } catch (Exception e) {
-            log.error("authorize call failed: " + e.getMessage());
+            log.error("authorize call failed: url={}, error={}",
+                    userServerUrl + "/api/v1/authorize", e.toString(), e);
             return null;
         }
     }
