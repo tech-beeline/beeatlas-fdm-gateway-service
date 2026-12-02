@@ -4,6 +4,7 @@
 
 package ru.beeline.fdmgateway.config;
 
+import org.apache.hc.client5.http.config.ConnectionConfig;
 import org.apache.hc.client5.http.config.RequestConfig;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.HttpClientBuilder;
@@ -23,6 +24,9 @@ public class RestTemplateConfig {
             @Value("${http-client.connect-timeout-ms:2000}") int connectTimeoutMs,
             @Value("${http-client.read-timeout-ms:8000}") int readTimeoutMs,
             @Value("${http-client.max-connections:200}") int maxConnections) {
+        ConnectionConfig connectionConfig = ConnectionConfig.custom()
+                .setConnectTimeout(Timeout.ofMilliseconds(connectTimeoutMs))
+                .build();
         RequestConfig requestConfig = RequestConfig.custom()
                 .setConnectionRequestTimeout(Timeout.ofMilliseconds(connectTimeoutMs))
                 .setResponseTimeout(Timeout.ofMilliseconds(readTimeoutMs))
@@ -32,10 +36,9 @@ public class RestTemplateConfig {
                 .setConnectionManager(PoolingHttpClientConnectionManagerBuilder.create()
                         .setMaxConnTotal(maxConnections)
                         .setMaxConnPerRoute(maxConnections)
+                        .setDefaultConnectionConfig(connectionConfig)
                         .build())
                 .build();
-        HttpComponentsClientHttpRequestFactory requestFactory = new HttpComponentsClientHttpRequestFactory(httpClient);
-        requestFactory.setConnectTimeout(connectTimeoutMs);
-        return new RestTemplate(requestFactory);
+        return new RestTemplate(new HttpComponentsClientHttpRequestFactory(httpClient));
     }
 }
