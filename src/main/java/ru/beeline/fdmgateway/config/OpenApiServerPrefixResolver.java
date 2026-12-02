@@ -47,7 +47,8 @@ public class OpenApiServerPrefixResolver {
             @Value("${path.chat}") String chat,
             @Value("${path.search}") String search,
             @Value("${path.ffmanager}") String ffManager,
-            @Value("${path.solutionchecker}") String solutionChecker
+            @Value("${path.solutionchecker}") String solutionChecker,
+            @Value("${path.archdiscovery}") String archDiscovery
     ) {
         var list = new ArrayList<Mapping>();
         add(list, products, product2);
@@ -80,6 +81,7 @@ public class OpenApiServerPrefixResolver {
         add(list, search, search);
         add(list, ffManager, ffManager);
         add(list, solutionChecker, solutionChecker);
+        add(list, archDiscovery, archDiscovery);
         list.sort(Comparator.comparingInt((Mapping m) -> m.source.length()).reversed());
         this.mappings = List.copyOf(list);
     }

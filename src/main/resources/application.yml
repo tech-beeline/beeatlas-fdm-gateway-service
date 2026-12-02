@@ -92,6 +92,8 @@ springdoc:
         url: ${path.ffmanager}/openapi.json
       - name: solution-checker
         url: ${path.solutionchecker}/openapi.json
+      - name: arch-discovery
+        url: ${path.archdiscovery}/openapi.json
 server:
   max-http-request-header-size: 16KB
 spring:
@@ -481,6 +483,12 @@ spring:
             - Path=${path.solutionchecker}/**
           filters:
             - RewritePath=${path.solutionchecker}/(?<segment>.*), /$\{segment}
+        - id: archdiscovery
+          uri: ${integration.arch-discovery-url}
+          predicates:
+            - Path=${path.archdiscovery}/**
+          filters:
+            - RewritePath=${path.archdiscovery}/(?<segment>.*), /$\{segment}
 
 path:
   cx:
@@ -533,6 +541,7 @@ path:
   chat: /ai-chat
   search: /search
   solutionchecker: /solution-checker
+  archdiscovery: /arch-discovery
 management:
   endpoints:
     web:
