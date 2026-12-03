@@ -86,7 +86,8 @@ public class RequestLogService {
 
     private String methodOf(ServerHttpRequest request) {
         String query = queryOf(request.getURI().getRawQuery());
-        return request.getMethodValue() + " " + request.getURI().getPath() + (query == null ? "" : "?" + query);
+        String method = request.getMethod() == null ? "UNKNOWN" : request.getMethod().name();
+        return method + " " + request.getURI().getPath() + (query == null ? "" : "?" + query);
     }
 
     private Map<String, String> headersOf(ServerHttpRequest request) {
